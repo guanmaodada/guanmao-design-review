@@ -55,6 +55,8 @@ An agent skill for PRD-to-prototype workflows, clickable HTML wireframes, page-b
 
 点击「下载带图评审包」。解压 ZIP，把 `review.md` 和 `images/` 一起交给智能体。Markdown 会记录每条意见的页面、场景、正文、图号和原图路径，智能体可打开对应图片核对。只需传文字时可以选「仅导出文字」。
 
+开启新一轮评审前，可以点击「清除全部意见」。确认后清空当前浏览器里该项目所有页面和场景的意见及图片，再收集本轮反馈。需要保留上一轮记录时，先用「备份 JSON」留档。
+
 ## 两类记录怎么用
 
 | 入口 | 用途与归档方式 | 保存和交接 |
