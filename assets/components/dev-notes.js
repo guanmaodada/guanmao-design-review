@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  function create({project, fileName = project, legacyStorageKey, resolveLegacyAnchor} = {}) {
+  function create({project, fileName = project, legacyStorageKey, resolveLegacyAnchor, getPagePrd} = {}) {
     if (!project) throw new Error('DevNotes.create requires a stable project ID.');
 
     const dataElement = document.getElementById('dn-data');
@@ -330,7 +330,7 @@
             <button type="button" class="dn-button" data-dn-command="export" data-dn-value="read">导出带说明的 HTML</button>
             <button type="button" class="dn-button" data-dn-command="export" data-dn-value="editable">导出可编辑 HTML</button>
           </div>
-          <small aria-live="polite" id="dn-export-message">图片随两种 HTML 一起导出。研发可打开只读版查看原图。</small>
+          <small aria-live="polite" id="dn-export-message">${getPagePrd?'页面 PRD 整体说明、研发标注和图片随两种 HTML 一起导出。':'图片随两种 HTML 一起导出。研发可打开只读版查看原图。'}</small>
         </footer>` : ''}
         <span class="dn-resize dn-resize-left" data-dn-resize="left" title="向左拖宽，向下拖高" aria-hidden="true"></span>
         <span class="dn-resize dn-resize-right" data-dn-resize="right" title="拖动调整宽度和高度" aria-hidden="true"></span>
@@ -429,8 +429,9 @@
       const notes = notesState.notes.filter(filled);
       const message = drawer.querySelector('#dn-export-message');
       const initialView = scene.view;
-      if (!editable && !notes.length) {
-        if (message) message.textContent = '填写至少一条说明后即可导出。';
+      const pagePrd = getPagePrd?.();
+      if (!editable && !notes.length && !Object.keys(pagePrd || {}).length) {
+        if (message) message.textContent = getPagePrd?'填写至少一条研发说明或页面 PRD 整体说明后即可导出。':'填写至少一条说明后即可导出。';
         return;
       }
       const pageIndexes = new Map();
@@ -451,6 +452,7 @@
         id:Array.from(crypto.getRandomValues(new Uint32Array(4)),value=>value.toString(16)).join('-'),
         view:initialView,
         notes:exportedNotes,
+        ...(pagePrd && {pagePrd}),
         nextId:notesState.nextId,
       };
       const data = JSON.stringify(payload).replace(/</g,'\\u003c');
@@ -461,7 +463,7 @@
       link.download = editable ? fileName+'-研发说明-可编辑.html' : fileName+'-研发说明.html';
       link.click();
       setTimeout(()=>URL.revokeObjectURL(url),60000);
-      if (message) message.textContent = editable ? '已生成可编辑 HTML，可将文件交给同事继续编辑。' : '已生成含 '+notes.length+' 条说明的 HTML。';
+      if (message) message.textContent = editable ? '已生成可编辑 HTML，可将文件交给同事继续编辑。' : '已生成只读查看版 HTML。';
     }
 
     function close() {

@@ -5,7 +5,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const nav = get('page-nav');
   const scenarios = get('scenario-nav');
   const terminal = get('terminal-nav');
-  const notes = DevNotes.create({project, fileName: title});
+  const pagePrd = PagePrd.create({project, pages});
+  const notes = DevNotes.create({project, fileName: title, getPagePrd: pagePrd.snapshot});
   const historyTrail = [];
   const pageLinks = [];
 
@@ -95,6 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const page = activePage();
     get('page-path').textContent = [page.group, page.title].join(' / ');
     get('page-title').textContent = page.title;
+    pagePrd.mount(get('page-prd'), page.id);
     document.title = page.title + ' · ' + title;
     for (const {link, pageId} of pageLinks) {
       link.href = href(normalize({page: pageId, layout: route.layout}));

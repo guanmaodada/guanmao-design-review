@@ -120,6 +120,7 @@ window.prototypeConfig = {
       id: 'devices',
       group: '门店后台',
       title: '设备列表',
+      prd: '查看各门店设备的在线状态和最后在线时间。\n可按名称或编号搜索，并与在线状态组合筛选。\n刷新失败时保留上次结果，提示用户重试。',
       scenarios: [{id: 'normal', title: '设备在线'}, {id: 'offline', title: '设备离线'}],
       render: renderDeviceList,
       mount: mountDeviceList,

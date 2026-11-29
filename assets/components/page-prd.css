@@ -1,0 +1,70 @@
+.page-prd {
+  box-sizing: border-box;
+  height: 126px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0 0 14px;
+  padding: 10px 13px;
+  border: 1px solid #dbe5f7;
+  border-radius: 9px;
+  background: #f5f8ff;
+  color: #252e3e;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+.page-prd-header, .page-prd-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.page-prd-header { justify-content: space-between; }
+.page-prd-header h2 { margin: 0; font: 650 14px/1.4 system-ui, sans-serif; }
+.page-prd [role="status"] { color: #4d596f; font-size: 12px; }
+.page-prd-preview {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 7px 2px 0;
+  overscroll-behavior: contain;
+}
+.page-prd-preview, .page-prd-full { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.page-prd button, .page-prd-dialog button {
+  padding: 4px 10px;
+  border: 1px solid #cbd6ea;
+  border-radius: 6px;
+  background: #fff;
+  color: #204b8d;
+  font: inherit;
+  cursor: pointer;
+}
+.page-prd button:disabled { color: #657186; cursor: default; opacity: .65; }
+.page-prd-dialog {
+  box-sizing: border-box;
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  border: 1px solid #cbd6ea;
+  border-radius: 12px;
+  background: #fff;
+  color: #252e3e;
+  font: 14px/1.55 system-ui, sans-serif;
+}
+.page-prd-dialog::backdrop { background: #101d36a6; }
+.page-prd-dialog h2 { margin: 0 0 12px; font-size: 18px; }
+.page-prd-dialog textarea, .page-prd-full {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: min(180px, 40dvh);
+  max-height: 54dvh;
+  padding: 10px 12px;
+  border: 1px solid #dfe5ee;
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+}
+.page-prd-dialog textarea { resize: vertical; }
+.page-prd-dialog .page-prd-actions { justify-content: flex-end; margin-top: 14px; }
+.page-prd-dialog .page-prd-primary { background: #1456f0; border-color: #1456f0; color: #fff; }
+.page-prd-error { color: #a4262c; margin: 8px 0 0; }
+.page-prd-error:empty { margin: 0; }
