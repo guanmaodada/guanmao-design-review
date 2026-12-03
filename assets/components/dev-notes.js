@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  function create({project, fileName = project, legacyStorageKey, resolveLegacyAnchor, getPagePrd} = {}) {
+  function create({project, fileName = project, legacyStorageKey, migratePage, resolveLegacyAnchor, getPagePrd} = {}) {
     if (!project) throw new Error('DevNotes.create requires a stable project ID.');
 
     const dataElement = document.getElementById('dn-data');
@@ -34,11 +34,17 @@
       }
     }
     const clamp = value => Math.max(0,Math.min(1,value));
-    notesState.notes = notesState.notes.map(({id,page,target,label,title,text,point,images,imageSeq})=>({
-      id,page,target,text:String(text ?? ''),title:String(title ?? label ?? ''),
-      images:Array.isArray(images) ? images.filter(image=>window.ReviewImages?.valid(image)) : [], imageSeq: imageSeq || 0,
-      point:Number.isFinite(point?.x) && Number.isFinite(point?.y) ? {x:clamp(point.x),y:clamp(point.y)} : undefined,
-    }));
+    let migrated = false;
+    notesState.notes = notesState.notes.map(({id,page,target,label,title,text,point,images,imageSeq})=>{
+      const scope = migratePage?.(page) || page;
+      migrated ||= scope !== page;
+      return {
+        id,page:scope,target,text:String(text ?? ''),title:String(title ?? label ?? ''),
+        images:Array.isArray(images) ? images.filter(image=>window.ReviewImages?.valid(image)) : [], imageSeq: imageSeq || 0,
+        point:Number.isFinite(point?.x) && Number.isFinite(point?.y) ? {x:clamp(point.x),y:clamp(point.y)} : undefined,
+      };
+    });
+    if (migrated && !readOnly) persist();
     const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
     const filled = note => Boolean(note.title.trim() || note.text.trim() || note.images?.length);
     const currentNotes = () => notesState.notes.filter(note=>note.page===scene?.page && (!readOnly || filled(note)));
@@ -243,7 +249,7 @@
 
     function drawNoteList(items) {
       const canSort = !readOnly && !selectedNoteIds && items.length>1;
-      const intro = selectedNoteIds ? '勾选要删除的说明，可全选当前页。'
+      const intro = selectedNoteIds ? '勾选要删除的说明，可全选当前列表。'
         : readOnly ? '点页面上的编号，或从下方选择一条说明。'
         : '点击画布上的编号查看说明，拖动编号可移动位置。'+(canSort ? '按住列表整行可拖动排序。' : '');
       const rows = items.map(item=>{
@@ -260,7 +266,7 @@
         <p class="dn-intro">${intro}</p>
         ${readOnly ? '' : selectedNoteIds ? `
           <div class="dn-list-actions">
-            <label class="dn-select-all"><input type="checkbox" id="dn-select-all">全选当前页</label>
+            <label class="dn-select-all"><input type="checkbox" id="dn-select-all">全选当前列表</label>
             <button type="button" class="dn-button dn-danger" data-dn-command="bulk-remove" disabled>删除所选 (0)</button>
             <button type="button" class="dn-button" data-dn-command="bulk-cancel">取消多选</button>
           </div>` : `
@@ -721,7 +727,7 @@
         const nextScene = currentStage && currentControls && pageId ? {page:pageId,title,view} : null;
         const changed = nextScene?.page!==scene?.page;
         const stageChanged = currentStage!==stage;
-        if (stageChanged) {
+        if (stageChanged || changed) {
           stage?.classList.remove('dn-point-picking');
           pinDrag = undefined;
           suppressPinClick = undefined;

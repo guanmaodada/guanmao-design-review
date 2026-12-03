@@ -6,7 +6,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const scenarios = get('scenario-nav');
   const terminal = get('terminal-nav');
   const pagePrd = PagePrd.create({project, pages});
-  const notes = DevNotes.create({project, fileName: title, getPagePrd: pagePrd.snapshot});
+  const noteScope = (pageId, scenarioId) => pageId + '/scene/' + encodeURIComponent(scenarioId);
+  const legacyNoteScopes = new Map(pages.map(page => {
+    const scenario = page.scenarios.find(item => item.id === page.legacyNotesScenario) || page.scenarios[0];
+    return [page.id, noteScope(page.id, scenario.id)];
+  }));
+  const notes = DevNotes.create({
+    project,
+    fileName: title,
+    getPagePrd: pagePrd.snapshot,
+    migratePage: pageId => legacyNoteScopes.get(pageId),
+  });
   const historyTrail = [];
   const pageLinks = [];
 
@@ -126,7 +136,13 @@ document.addEventListener('DOMContentLoaded', () => {
     content.innerHTML = page.render(route);
     canvas.replaceChildren(content);
     page.mount?.(content);
-    notes.mount({pageId: page.id, title: page.title, stage: canvas, controls: get('prototype-actions'), view: route});
+    notes.mount({
+      pageId: noteScope(page.id, route.scenario),
+      title: page.title + ' · ' + activeScenario().title,
+      stage: canvas,
+      controls: get('prototype-actions'),
+      view: route,
+    });
     review.setContext(reviewContext());
   }
 
