@@ -1,9 +1,9 @@
 .dn-toggle {white-space:nowrap}
 .dn-toggle[aria-pressed="true"],.dn-toggle[data-picking] {color:#173968;border:1px solid #416ea9;background:#eaf1ff}
 .dn-stage-host {position:relative}
-.dn-tools {position:relative;display:flex;align-items:center;gap:6px}
+.dn-tools {position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .dn-tools .dn-toggle {min-width:112px}
-.dn-list-button[hidden] {display:inline-block;visibility:hidden}
+.dn-list-button[hidden] {display:none}
 .dn-point-layer {position:absolute;overflow:hidden;pointer-events:none;z-index:4}
 .dn-point-pin {position:absolute;transform:translate(-50%,-50%)}
 .dn-point-pin[hidden] {display:none}
@@ -76,6 +76,12 @@
 }
 .dn-list .dn-note-option:has(input:checked) {border-color:#8daacb;background:#edf4ff}
 .dn-list small {display:block;color:#52647c;font-size:11px}
+.dn-list .dn-list-preview {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.dn-all-group + .dn-all-group {margin-top:18px}
+.dn-all-note {border:1px solid #d8e1ee;border-radius:6px;background:#fbfcff;padding:8px 10px;overflow-wrap:anywhere}
+.dn-all-note summary {cursor:pointer}
+.dn-all-note summary .dn-number {margin-inline:4px 6px}
+.dn-all-note .dn-copy {margin:8px 0 0}
 .dn-note-row {
   position:relative;display:flex;min-width:0;
   border:1px solid #d8e1ee;border-radius:6px;background:#fbfcff;

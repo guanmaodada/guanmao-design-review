@@ -16,13 +16,13 @@ function renderDeviceList({scenario}) {
   const onlineCount = devices.filter(device => device.online).length;
   // These sample values are declared above. Escape dynamic text when adapting this to external data.
   const rows = devices.map(device => `
-    <tr data-device="${device.id}" data-online="${device.online}"${device.terminal ? ' data-terminal' : ''}>
-      <td class="table-select"><input type="checkbox" aria-label="选择${device.name}"></td>
+    <tr data-device="${device.id}" data-dn-anchor="device-${device.id}" data-online="${device.online}"${device.terminal ? ' data-terminal' : ''}>
+      <td class="table-select"><input type="checkbox" data-dn-anchor="select-${device.id}" aria-label="选择${device.name}"></td>
       <th scope="row"><strong data-device-name>${device.name}</strong><span class="cell-secondary">${device.id}</span></th>
       <td>${device.store}</td>
       <td><span data-device-status class="status-tag${device.online ? ' positive' : ''}">${device.online ? '在线' : '离线'}</span></td>
       <td>${device.online ? '刚刚' : device.lastOnline}</td>
-      <td class="table-action-cell"><button class="table-action" type="button" data-action="details" aria-label="查看详情：${device.name}">查看详情</button></td>
+      <td class="table-action-cell"><button class="table-action" type="button" data-action="details" data-dn-anchor="details-${device.id}" aria-label="查看详情：${device.name}">查看详情</button></td>
     </tr>`).join('');
   return `
     <div class="device-page">
@@ -39,11 +39,11 @@ function renderDeviceList({scenario}) {
       <div class="table-card">
         <div class="table-toolbar">
           <div class="table-filters" aria-label="按在线状态筛选">
-            <button type="button" data-filter="all" aria-pressed="true">全部设备</button>
-            <button type="button" data-filter="true" aria-pressed="false">在线</button>
-            <button type="button" data-filter="false" aria-pressed="false">离线</button>
+            <button type="button" data-filter="all" data-dn-anchor="filter-all" aria-pressed="true">全部设备</button>
+            <button type="button" data-filter="true" data-dn-anchor="filter-online" aria-pressed="false">在线</button>
+            <button type="button" data-filter="false" data-dn-anchor="filter-offline" aria-pressed="false">离线</button>
           </div>
-          <input type="search" class="table-search" aria-label="搜索设备名称或编号" placeholder="搜索设备名称或编号">
+          <input type="search" class="table-search" data-dn-anchor="device-search" aria-label="搜索设备名称或编号" placeholder="搜索设备名称或编号">
         </div>
         <div class="table-scroll">
           <table aria-label="门店屏幕设备">

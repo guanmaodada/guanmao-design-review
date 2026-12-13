@@ -1,7 +1,12 @@
 (() => {
   'use strict';
 
-  function create({project, fileName = project, legacyStorageKey, migratePage, resolveLegacyAnchor, getPagePrd} = {}) {
+  const anchorAttributes = ['data-dn-anchor','id','data-action','name'];
+  const semanticTarget = 'button,a,input,select,textarea,[role="button"],label,th,td,h1,h2,h3,p,img';
+  const anchorLabel = element => (element.getAttribute('aria-label') || element.getAttribute('alt') || element.textContent || '')
+    .replace(/\s+/g,' ').trim();
+
+  function create({project, fileName = project, legacyStorageKey, migratePage, resolveLegacyAnchor, getPagePrd, scopeTitles = new Map()} = {}) {
     if (!project) throw new Error('DevNotes.create requires a stable project ID.');
 
     const dataElement = document.getElementById('dn-data');
@@ -35,11 +40,11 @@
     }
     const clamp = value => Math.max(0,Math.min(1,value));
     let migrated = false;
-    notesState.notes = notesState.notes.map(({id,page,target,label,title,text,point,images,imageSeq})=>{
+    notesState.notes = notesState.notes.map(({id,page,pageTitle,target,anchor,label,title,text,point,images,imageSeq})=>{
       const scope = migratePage?.(page) || page;
       migrated ||= scope !== page;
       return {
-        id,page:scope,target,text:String(text ?? ''),title:String(title ?? label ?? ''),
+        id,page:scope,pageTitle,target,anchor,text:String(text ?? ''),title:String(title ?? label ?? ''),
         images:Array.isArray(images) ? images.filter(image=>window.ReviewImages?.valid(image)) : [], imageSeq: imageSeq || 0,
         point:Number.isFinite(point?.x) && Number.isFinite(point?.y) ? {x:clamp(point.x),y:clamp(point.y)} : undefined,
       };
@@ -64,8 +69,9 @@
     const layer = document.createElement('div');
     layer.className = 'dn-point-layer';
     let stage, scene, toggle, listButton, placementHint, controls, activeId;
-    let enabled = false;
-    let panelOpen = false;
+    let enabled = true;
+    let panelOpen = null;
+    let allOpen = false;
     let picking = false;
     let pinDrag, suppressPinClick;
     let drawerPosition, drawerDrag;
@@ -145,13 +151,15 @@
 
     function updateToggle() {
       if (!toggle) return;
-      toggle.textContent = enabled ? (picking ? '取消落点' : '关闭研发说明') : '研发说明 ('+currentNotes().filter(filled).length+')';
+      toggle.textContent = enabled ? (picking ? '取消落点' : '隐藏研发说明') : '显示研发说明 ('+currentNotes().filter(filled).length+')';
       toggle.setAttribute('aria-pressed',String(enabled));
       toggle.toggleAttribute('data-picking',picking);
-      listButton.hidden = !enabled || panelOpen || picking;
+      listButton.hidden = !enabled || (drawerWanted() && !allOpen) || picking;
       placementHint.hidden = !picking;
       stage.classList.toggle('dn-point-picking',picking);
     }
+
+    const drawerWanted = () => panelOpen ?? currentNotes().some(filled);
 
     function stageGeometry() {
       const box = stage.getBoundingClientRect();
@@ -173,6 +181,65 @@
 
     const fallbackPoint = index => ({x:.07+.045*(index%5),y:.09+.035*(Math.floor(index/5)%12)});
 
+    function findAnchor(anchor) {
+      let candidates;
+      if (anchorAttributes.includes(anchor?.attribute) && typeof anchor.value==='string') {
+        candidates = stage.querySelectorAll('['+anchor.attribute+'="'+CSS.escape(anchor.value)+'"]');
+      } else if (/^[a-z][a-z0-9-]*$/.test(anchor?.tag || '') && typeof anchor.label==='string' && anchor.label) {
+        candidates = Array.from(stage.querySelectorAll(anchor.tag)).filter(element=>anchorLabel(element)===anchor.label);
+      } else return null;
+      const visible = Array.from(candidates).filter(element=>element.getClientRects().length && getComputedStyle(element).visibility==='visible');
+      return visible.length===1 ? visible[0] : null;
+    }
+
+    function locatePoint(x,y) {
+      const wasPicking = stage.classList.contains('dn-point-picking');
+      if (wasPicking) stage.classList.remove('dn-point-picking');
+      const target = document.elementsFromPoint(x,y).find(element=>element!==stage && stage.contains(element));
+      if (wasPicking) stage.classList.add('dn-point-picking');
+      return {point:pointAt(x,y),anchor:target && makeAnchor(target,x,y)};
+    }
+
+    function makeAnchor(target,x,y) {
+      function at(element,key) {
+        if (findAnchor(key)!==element) return;
+        const box = element.getBoundingClientRect();
+        if (box.width && box.height) return {...key,x:clamp((x-box.left)/box.width),y:clamp((y-box.top)/box.height)};
+      }
+      for (let element=target; element && element!==stage; element=element.parentElement) {
+        for (const attribute of anchorAttributes) {
+          const value = element.getAttribute(attribute);
+          const anchor = value && at(element,{attribute,value});
+          if (anchor) return anchor;
+        }
+        if (element.matches(semanticTarget)) {
+          const label = anchorLabel(element);
+          const anchor = label && at(element,{tag:element.localName,label});
+          if (anchor) return anchor;
+        }
+      }
+    }
+
+    function anchorPosition(anchor) {
+      const element = findAnchor(anchor);
+      if (!element || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y)) return null;
+      watchAnchor(element);
+      const rect = element.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const x = rect.left+clamp(anchor.x)*rect.width;
+      const y = rect.top+clamp(anchor.y)*rect.height;
+      for (let parent=element.parentElement; parent && parent!==stage; parent=parent.parentElement) {
+        const style = getComputedStyle(parent);
+        const box = parent.getBoundingClientRect();
+        const left = box.left+parent.clientLeft;
+        const top = box.top+parent.clientTop;
+        if ((style.overflowX!=='visible' && (x<left || x>left+parent.clientWidth))
+          || (style.overflowY!=='visible' && (y<top || y>top+parent.clientHeight))) return null;
+      }
+      const origin = stageGeometry();
+      return {x:x-origin.left,y:y-origin.top};
+    }
+
     function migrateLegacyPins() {
       const legacy = currentNotes().filter(note=>note.target || !note.point);
       if (!legacy.length) return;
@@ -181,7 +248,10 @@
         const anchor = note.target && resolveLegacyAnchor?.(note.target, stage, scene.page);
         if (anchor?.getClientRects().length) {
           const box = anchor.getBoundingClientRect();
-          note.point = pointAt(box.right-Math.min(12,box.width/2),box.top+Math.min(12,box.height/2));
+          const x = box.right-Math.min(12,box.width/2);
+          const y = box.top+Math.min(12,box.height/2);
+          note.point = pointAt(x,y);
+          if (stage.contains(anchor)) note.anchor = makeAnchor(anchor,x,y);
           delete note.target;
           changed = true;
         } else if (note.target==='page:overview' || !note.point) {
@@ -208,9 +278,24 @@
       pin.style.top = y+'px';
     }
 
+    function placeNote(pin,note) {
+      const position = note.anchor ? anchorPosition(note.anchor) : pinPosition(note.point);
+      pin.hidden = !position || position.x<0 || position.x>stage.clientWidth
+        || position.y<0 || position.y>stage.clientHeight;
+      if (position) {
+        pin.style.left = position.x+'px';
+        pin.style.top = position.y+'px';
+      }
+    }
+
     function drawMarkers() {
       layer.replaceChildren();
       if (!scene || !enabled || picking) return;
+      for (const element of observedAnchors) {
+        if (stage.contains(element)) continue;
+        anchorObserver.unobserve(element);
+        observedAnchors.delete(element);
+      }
       const stageBox = stageGeometry();
       const parent = layer.parentElement;
       const host = parent.getBoundingClientRect();
@@ -218,12 +303,10 @@
       const top = stageBox.top - host.top - parent.clientTop + parent.scrollTop;
       layer.style.cssText = `left:${left}px;top:${top}px;width:${stage.clientWidth}px;height:${stage.clientHeight}px`;
       for (const note of currentNotes()) {
-        if (!note.point) continue;
+        if (!note.point && !note.anchor) continue;
         const pin = document.createElement('span');
         pin.className = 'dn-point-pin';
-        placePin(pin,note.point);
-        pin.hidden = parseFloat(pin.style.left)<0 || parseFloat(pin.style.left)>stage.clientWidth
-          || parseFloat(pin.style.top)<0 || parseFloat(pin.style.top)>stage.clientHeight;
+        placeNote(pin,note);
         pin.innerHTML = `<button type="button" class="dn-mark${readOnly?'':' dn-movable'}" data-dn-command="open"
           data-dn-value="${note.id}" aria-label="${esc(markerLabel(note))}" title="${esc(titleOf(note))}">${number(note)}</button>`;
         layer.append(pin);
@@ -239,6 +322,15 @@
       });
     }
     const stageObserver = new ResizeObserver(scheduleMarkers);
+    const contentObserver = new MutationObserver(scheduleMarkers);
+    const anchorObserver = new ResizeObserver(scheduleMarkers);
+    const observedAnchors = new Set();
+    function watchAnchor(element) {
+      if (!observedAnchors.has(element)) {
+        anchorObserver.observe(element);
+        observedAnchors.add(element);
+      }
+    }
     window.addEventListener('scroll',scheduleMarkers,true);
     window.addEventListener('resize',scheduleMarkers);
     document.addEventListener('toggle',event=>{
@@ -254,7 +346,9 @@
         : '点击画布上的编号查看说明，拖动编号可移动位置。'+(canSort ? '按住列表整行可拖动排序。' : '');
       const rows = items.map(item=>{
         const title = esc(titleOf(item));
-        const label = `<span class="dn-number">${number(item)}</span><span><strong>${title}</strong>${item.images?.length ? `<span class="image-note-count">${item.images.length} 张图</span>` : ''}</span>`;
+        const body = item.text.trim();
+        const preview = body && body!==titleOf(item) ? `<small class="dn-list-preview">${esc(body)}</small>` : '';
+        const label = `<span class="dn-number">${number(item)}</span><span><strong>${title}</strong>${preview}${item.images?.length ? `<span class="image-note-count">${item.images.length} 张图</span>` : ''}</span>`;
         if (selectedNoteIds) return `<li><label class="dn-note-option"><input type="checkbox" data-dn-note-id="${item.id}">${label}</label></li>`;
         return `<li class="dn-note-row" data-dn-order-id="${item.id}"${canSort?' draggable="true"':''}>
           <button type="button" data-dn-command="open" data-dn-value="${item.id}"${canSort?' aria-keyshortcuts="ArrowUp ArrowDown"':''}>
@@ -292,12 +386,33 @@
       remove.textContent = '删除所选 ('+count+')';
     }
 
+    function drawAllNotes() {
+      const groups = new Map();
+      for (const note of notesState.notes) {
+        if (readOnly && !filled(note)) continue;
+        if (!groups.has(note.page)) groups.set(note.page,[]);
+        groups.get(note.page).push(note);
+      }
+      const sections = Array.from(groups,([page,items])=>`
+        <section class="dn-all-group">
+          <h3>${esc(scopeTitles.get(page) || items[0].pageTitle || page)}</h3>
+          ${items.map((note,index)=>`
+            <details class="dn-all-note" data-dn-all-id="${esc(note.id)}">
+              <summary><span class="dn-number">${String(index+1).padStart(2,'0')}</span> <strong>${esc(titleOf(note))}</strong></summary>
+              ${note.text ? `<p class="dn-copy">${esc(note.text)}</p>` : ''}
+              ${note.images.length ? '<div data-dn-all-images></div>' : ''}
+            </details>`).join('')}
+        </section>`).join('');
+      return `<button type="button" class="dn-button" data-dn-command="show">查看当前状态说明</button>
+        ${sections || '<p class="dn-meta">还没有研发说明。</p>'}`;
+    }
+
     function drawDrawer(focus = false) {
-      drawer.hidden = !enabled || !scene || picking || !panelOpen;
+      drawer.hidden = !scene || picking || (!allOpen && (!enabled || !drawerWanted()));
       if (drawer.hidden) return;
-      const note = byId(activeId);
+      const note = allOpen ? undefined : byId(activeId);
       const items = currentNotes();
-      const content = note ? `
+      const content = allOpen ? drawAllNotes() : note ? `
         <div class="dn-list-actions">
           <button type="button" class="dn-button" data-dn-command="list">‹ 返回说明列表</button>
           ${readOnly?'':'<button type="button" class="dn-button dn-danger" data-dn-command="remove">删除这条说明</button>'}
@@ -324,7 +439,7 @@
               <circle cx="3" cy="9" r="1.5"/><circle cx="9" cy="9" r="1.5"/>
               <circle cx="3" cy="15" r="1.5"/><circle cx="9" cy="15" r="1.5"/>
             </svg>
-            <div><p>${esc(scene.title)} · ${readOnly?'只读查看版':handoff?'可编辑交接版':'低保真'}</p><h2 id="dn-heading" tabindex="-1">研发说明</h2></div>
+            <div><p>${allOpen?'所有页面与状态':esc(scene.title)} · ${readOnly?'只读查看版':handoff?'可编辑交接版':'低保真'}</p><h2 id="dn-heading" tabindex="-1">${allOpen?'全部研发说明':'研发说明'}</h2></div>
           </div>
           <button type="button" class="dn-close" data-dn-command="collapse" aria-label="收起说明抽屉" title="收起说明抽屉">×</button>
         </header>
@@ -341,6 +456,18 @@
         <span class="dn-resize dn-resize-left" data-dn-resize="left" title="向左拖宽，向下拖高" aria-hidden="true"></span>
         <span class="dn-resize dn-resize-right" data-dn-resize="right" title="拖动调整宽度和高度" aria-hidden="true"></span>
       `;
+      if (allOpen) {
+        for (const details of drawer.querySelectorAll('[data-dn-all-id]')) {
+          const attachmentHost = details.querySelector('[data-dn-all-images]');
+          if (!attachmentHost) continue;
+          const entry = notesState.notes.find(note=>String(note.id)===details.dataset.dnAllId);
+          details.addEventListener('toggle',()=>{
+            if (details.open && entry) window.ReviewImages?.mount(attachmentHost,{
+              store:images,getImages:()=>entry.images,readOnly:true,
+            });
+          },{once:true});
+        }
+      }
       if (note) {
         const attachmentHost = drawer.querySelector('[data-dn-images]');
         function saveImages(fields) {
@@ -369,7 +496,7 @@
           readOnly,
         });
       }
-      if (selectedNoteIds && !note) updateSelectionControls();
+      if (selectedNoteIds && !note && !allOpen) updateSelectionControls();
       keepDrawerInView();
       if (focus) (drawer.querySelector('#dn-text') || drawer.querySelector('#dn-heading')).focus({preventScroll:true});
     }
@@ -389,6 +516,7 @@
     }
 
     function startPlacement() {
+      allOpen = false;
       picking = true;
       sync();
       toggle.focus({preventScroll:true});
@@ -420,8 +548,8 @@
       drawer.querySelector('.dn-list-feedback').textContent = '已删除 '+items.length+' 条说明。';
     }
 
-    function addPoint(point) {
-      const note = {id:notesState.nextId++,page:scene.page,title:'',text:'',images:[],imageSeq:0,point};
+    function addPoint(location) {
+      const note = {id:notesState.nextId++,page:scene.page,pageTitle:scene.title,title:'',text:'',images:[],imageSeq:0,...location};
       notesState.notes.push(note);
       activeId = note.id;
       persist();
@@ -475,6 +603,7 @@
     function close() {
       enabled = false;
       panelOpen = false;
+      allOpen = false;
       picking = false;
       activeId = undefined;
       selectedNoteIds = null;
@@ -483,11 +612,13 @@
     }
 
     function collapse() {
-      panelOpen = false;
+      const wasAll = allOpen;
+      allOpen = false;
+      if (!wasAll) panelOpen = false;
       activeId = undefined;
       selectedNoteIds = null;
       sync();
-      listButton?.focus({preventScroll:true});
+      (wasAll ? controls?.querySelector('[data-dn-command="all"]') : listButton)?.focus({preventScroll:true});
     }
 
     document.addEventListener('click', event=>{
@@ -496,7 +627,7 @@
         if (!picking || !stage?.contains(event.target)) return;
         event.stopImmediatePropagation();
         event.preventDefault();
-        if (event.detail>0) addPoint(pointAt(event.clientX,event.clientY));
+        if (event.detail>0) addPoint(locatePoint(event.clientX,event.clientY));
         return;
       }
       event.preventDefault();
@@ -509,10 +640,17 @@
       if (name==='toggle') {
         if (picking) {picking = false; sync(true);}
         else if (enabled) close();
-        else {enabled = true; panelOpen = true; sync(true);}
+        else {enabled = true; allOpen = false; panelOpen = true; sync(true);}
       }
       if (name==='collapse') collapse();
-      if (name==='show') {panelOpen = true; sync(true);}
+      if (name==='show') {enabled = true; allOpen = false; panelOpen = true; sync(true);}
+      if (name==='all') {
+        allOpen = true;
+        picking = false;
+        activeId = undefined;
+        selectedNoteIds = null;
+        sync(true);
+      }
       if (name==='start') startPlacement();
       if (name==='save-continue' && byId(activeId)) {
         if (persist()) startPlacement();
@@ -521,7 +659,7 @@
           drawer.querySelector('#dn-warning').scrollIntoView({block:'nearest'});
         }
       }
-      if (name==='open') {panelOpen = true; activeId = Number(value); selectedNoteIds = null; sync(true);}
+      if (name==='open') {allOpen = false; panelOpen = true; activeId = Number(value); selectedNoteIds = null; sync(true);}
       if (name==='list') {activeId = undefined; sync(true);}
       if (name==='export') download(value);
       if (name==='remove') removeNotes(currentNotes().filter(note=>note.id===activeId));
@@ -585,33 +723,33 @@
       const dx = event.clientX-pinDrag.x;
       const dy = event.clientY-pinDrag.y;
       if (!pinDrag.point && Math.hypot(dx,dy)<5) return;
-      pinDrag.point = pointAt(pinDrag.centerX+dx,pinDrag.centerY+dy);
+      pinDrag.location = {x:pinDrag.centerX+dx,y:pinDrag.centerY+dy};
+      pinDrag.point = pointAt(pinDrag.location.x,pinDrag.location.y);
       pinDrag.pin.classList.add('dn-pin-moving');
       placePin(pinDrag.pin,pinDrag.point);
     });
 
     function endPinDrag(event) {
       if (pinDrag?.id!==event.pointerId) return;
-      const {button,pin,note,point} = pinDrag;
+      const {button,pin,note,location} = pinDrag;
       pinDrag = undefined;
       pin.classList.remove('dn-pin-moving');
-      if (!point || !pin.isConnected) return;
+      if (!location || !pin.isConnected) return;
       if (event.type!=='pointerup') {
-        placePin(pin,note.point);
+        placeNote(pin,note);
         return;
       }
       suppressPinClick = button;
-      const previous = note.point;
-      const legacyTarget = note.target;
-      note.point = point;
+      const previous = {point:note.point,anchor:note.anchor,target:note.target};
+      Object.assign(note,locatePoint(location.x,location.y));
       delete note.target;
       if (persist()) {
+        placeNote(pin,note);
         if (!drawer.hidden) showSaveResult(true);
         return;
       }
-      note.point = previous;
-      if (legacyTarget) note.target = legacyTarget;
-      placePin(pin,previous);
+      Object.assign(note,previous);
+      placeNote(pin,note);
       warning = '位置未保存，编号已恢复原位置。';
       if (drawer.hidden) {
         panelOpen = true;
@@ -734,6 +872,7 @@
         }
         if (currentControls!==controls) controls?.querySelector('.dn-tools')?.remove();
         scene = nextScene;
+        if (scene?.title) scopeTitles.set(scene.page,scene.title);
         stage = currentStage;
         controls = currentControls;
         if (changed) {
@@ -743,6 +882,9 @@
           endNoteDrag();
         }
         stageObserver.disconnect();
+        contentObserver.disconnect();
+        anchorObserver.disconnect();
+        observedAnchors.clear();
         if (!scene) {
           drawer.hidden = true;
           layer.remove();
@@ -756,13 +898,15 @@
         }
         stageObserver.observe(stage);
         if (stage.firstElementChild) stageObserver.observe(stage.firstElementChild);
+        contentObserver.observe(stage,{subtree:true,childList:true,characterData:true,attributes:true});
         toggle = controls.querySelector('.dn-toggle');
         if (!toggle) {
           const actions = document.createElement('div');
           actions.className = 'dn-tools';
           actions.innerHTML = `
             <button type="button" class="dn-button dn-toggle" data-dn-command="toggle" aria-controls="dn-drawer"></button>
-            <button type="button" class="dn-button dn-list-button" data-dn-command="show" hidden>说明列表</button>
+            <button type="button" class="dn-button dn-list-button" data-dn-command="show" hidden>当前状态说明</button>
+            <button type="button" class="dn-button" data-dn-command="all" aria-controls="dn-drawer">查看全部研发说明</button>
             <p class="dn-placement-hint" role="status" hidden>点击原型画布上的任意位置，放置说明编号。</p>`;
           controls.append(actions);
         }

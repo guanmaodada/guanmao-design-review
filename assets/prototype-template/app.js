@@ -7,6 +7,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const terminal = get('terminal-nav');
   const pagePrd = PagePrd.create({project, pages});
   const noteScope = (pageId, scenarioId) => pageId + '/scene/' + encodeURIComponent(scenarioId);
+  const scopeTitles = new Map(pages.flatMap(page => page.scenarios.map(scenario => [
+    noteScope(page.id, scenario.id), page.title + ' · ' + scenario.title,
+  ])));
   const legacyNoteScopes = new Map(pages.map(page => {
     const scenario = page.scenarios.find(item => item.id === page.legacyNotesScenario) || page.scenarios[0];
     return [page.id, noteScope(page.id, scenario.id)];
@@ -16,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fileName: title,
     getPagePrd: pagePrd.snapshot,
     migratePage: pageId => legacyNoteScopes.get(pageId),
+    scopeTitles,
   });
   const historyTrail = [];
   const pageLinks = [];
@@ -136,9 +140,10 @@ document.addEventListener('DOMContentLoaded', () => {
     content.innerHTML = page.render(route);
     canvas.replaceChildren(content);
     page.mount?.(content);
+    const pageId = noteScope(page.id, route.scenario);
     notes.mount({
-      pageId: noteScope(page.id, route.scenario),
-      title: page.title + ' · ' + activeScenario().title,
+      pageId,
+      title: scopeTitles.get(pageId),
       stage: canvas,
       controls: get('prototype-actions'),
       view: route,
